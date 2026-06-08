@@ -151,3 +151,7 @@ Thumbs.db
 # BPE vocabulary files
 *.bpe
 *.vocab
+
+# Demo output images
+sam3_result.jpg
+*_result.jpg

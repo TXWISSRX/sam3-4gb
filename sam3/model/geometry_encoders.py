@@ -620,7 +620,7 @@ class SequenceGeometryEncoder(nn.Module):
             enc_y = enc_y.view(n_points, bs, enc_y.shape[-1])
             enc = torch.cat([enc_x, enc_y], -1)
 
-            proj = self.points_pos_enc_project(enc)
+            proj = self.points_pos_enc_project(enc.to(self.points_pos_enc_project.weight.dtype))
             if points_embed is None:
                 points_embed = proj
             else:
@@ -649,8 +649,8 @@ class SequenceGeometryEncoder(nn.Module):
             scale = scale.view(1, 1, 4)
             boxes_xyxy = boxes_xyxy * scale
             sampled = torchvision.ops.roi_align(
-                img_feats, boxes_xyxy.float().transpose(0, 1).unbind(0), self.roi_size
-            )
+                img_feats.float(), boxes_xyxy.float().transpose(0, 1).unbind(0), self.roi_size
+            ).to(img_feats.dtype)
             assert list(sampled.shape) == [
                 bs * n_boxes,
                 self.d_model,
@@ -671,7 +671,7 @@ class SequenceGeometryEncoder(nn.Module):
             )
             enc = enc.view(boxes.shape[0], boxes.shape[1], enc.shape[-1])
 
-            proj = self.boxes_pos_enc_project(enc)
+            proj = self.boxes_pos_enc_project(enc.to(self.boxes_pos_enc_project.weight.dtype))
             if boxes_embed is None:
                 boxes_embed = proj
             else:
@@ -725,6 +725,12 @@ class SequenceGeometryEncoder(nn.Module):
         masks_mask = geo_prompt.mask_mask
         masks_labels = geo_prompt.mask_labels
         seq_first_img_feats = img_feats[-1]  # [H*W, B, C]
+        # Cast float inputs to match model dtype (avoids BF16/FP32 mismatches)
+        _dt = seq_first_img_feats.dtype
+        if points is not None and points.dtype != _dt:
+            points = points.to(_dt)
+        if boxes is not None and boxes.dtype != _dt:
+            boxes = boxes.to(_dt)
         seq_first_img_pos_embeds = (
             img_pos_embeds[-1]
             if img_pos_embeds is not None
